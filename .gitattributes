@@ -10,6 +10,9 @@
 *.anim       text eol=lf merge=unityyamlmerge
 *.meta       text eol=lf merge=unityyamlmerge
 *.cs         text diff=csharp
+
+# 仓库内脚本必须是 LF，否则 git bash 无法执行（全局 autocrlf 会转 CRLF）
+*.sh         text eol=lf
 # 大体积二进制资源走 Git LFS（由 git lfs track 追加，勿手动删改）
 *.png filter=lfs diff=lfs merge=lfs -text
 *.jpg filter=lfs diff=lfs merge=lfs -text
