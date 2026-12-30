@@ -41,7 +41,11 @@ cp "$THEIRS" "$TMPD/theirs.$EXT" || exit 1
 cp "$OURS"   "$TMPD/ours.$EXT"   || exit 1
 
 # 用法: merge -p <base> <left(对方)> <right(本地)> <dest(写回 git 本地文件)>
-# 工具自身的 "Conflicts:" 提示输出到 stdout，这里屏蔽掉避免污染 git 输出
+# 工具自身的 stdout/stderr 提示会污染 git 输出，这里屏蔽；失败时由脚本给出明确提示
 "$UNITY_MERGE_TOOL" merge -p \
-  "$TMPD/base.$EXT" "$TMPD/theirs.$EXT" "$TMPD/ours.$EXT" "$OURS" >/dev/null
-exit $?
+  "$TMPD/base.$EXT" "$TMPD/theirs.$EXT" "$TMPD/ours.$EXT" "$OURS" >/dev/null 2>&1
+RC=$?
+if [ "$RC" -ne 0 ]; then
+  echo "unityyamlmerge: 无法自动合并 $REPO_PATH（同一字段两边都改了），已保留本地版本，请手动解决冲突" >&2
+fi
+exit $RC
