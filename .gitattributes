@@ -1,14 +1,15 @@
 # 文本文件统一由 git 处理换行，二进制文件不做转换
 * text=auto
-# Unity 的 YAML 场景/预制体/资源按文本处理，便于 diff
-*.unity  text
-*.prefab text
-*.asset  text
-*.mat    text
-*.controller text
-*.anim   text
-*.meta   text
-*.cs     text diff=csharp
+# Unity 的 YAML 场景/预制体/资源按文本处理，便于 diff；
+# 冲突时交给 UnityYAMLMerge (Smart Merge) 合并，工作区统一 LF
+*.unity      text eol=lf merge=unityyamlmerge
+*.prefab     text eol=lf merge=unityyamlmerge
+*.asset      text eol=lf merge=unityyamlmerge
+*.mat        text eol=lf merge=unityyamlmerge
+*.controller text eol=lf merge=unityyamlmerge
+*.anim       text eol=lf merge=unityyamlmerge
+*.meta       text eol=lf merge=unityyamlmerge
+*.cs         text diff=csharp
 # 大体积二进制资源走 Git LFS（由 git lfs track 追加，勿手动删改）
 *.png filter=lfs diff=lfs merge=lfs -text
 *.jpg filter=lfs diff=lfs merge=lfs -text
