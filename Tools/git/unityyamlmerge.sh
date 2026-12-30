@@ -100,8 +100,11 @@ find_tool() {
 
 TOOL=$(find_tool)
 if [ -z "$TOOL" ]; then
-  echo "unityyamlmerge: 找不到 UnityYAMLMerge 可执行文件（仓库 Unity 版本: ${VERSION:-未知}）。" >&2
-  echo "  请设置环境变量 UNITY_YAMLMERGE（直接指向工具）或 UNITY_EDITOR_PATH（Unity 编辑器目录）。" >&2
+  # 环境变量覆盖出错时 find_tool 已给出具体原因，这里只为"完全没找到"补充指引
+  if [ -z "$UNITY_YAMLMERGE" ] && [ -z "$UNITY_EDITOR_PATH" ]; then
+    echo "unityyamlmerge: 找不到 UnityYAMLMerge 可执行文件（仓库 Unity 版本: ${VERSION:-未知}）。" >&2
+    echo "  请设置环境变量 UNITY_YAMLMERGE（直接指向工具）或 UNITY_EDITOR_PATH（Unity 编辑器目录）。" >&2
+  fi
   exit 1
 fi
 
