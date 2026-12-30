@@ -13,8 +13,13 @@ namespace FeelSandbox
 
         public static bool Locked => Cursor.lockState == CursorLockMode.Locked;
 
+        /// <summary>结算画面时由 RaidDirector 置为 true：屏蔽全部操作输入（移动/视角/开火/交互）</summary>
+        public static bool InputBlocked;
+
         /// <summary>本帧刚刚锁定光标（用于屏蔽"点击恢复光标锁定"那一下的误开火）</summary>
         public static bool JustLocked => Time.frameCount == s_LockedFrame;
+
+        static bool GameplayReady => !InputBlocked && Locked;
 
         public static void Lock()
         {
@@ -38,7 +43,7 @@ namespace FeelSandbox
             {
                 if (kb != null && kb.escapeKey.wasPressedThisFrame) Unlock();
             }
-            else if (mouse != null && mouse.leftButton.wasPressedThisFrame)
+            else if (!InputBlocked && mouse != null && mouse.leftButton.wasPressedThisFrame)
             {
                 Lock();
             }
@@ -49,7 +54,7 @@ namespace FeelSandbox
         {
             get
             {
-                if (!Locked) return Vector2.zero;
+                if (!GameplayReady) return Vector2.zero;
                 var kb = Keyboard.current;
                 if (kb == null) return Vector2.zero;
                 float x = (kb.dKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed ? 1f : 0f);
@@ -64,7 +69,7 @@ namespace FeelSandbox
         {
             get
             {
-                if (!Locked || Mouse.current == null) return Vector2.zero;
+                if (!GameplayReady || Mouse.current == null) return Vector2.zero;
                 return Mouse.current.delta.ReadValue();
             }
         }
@@ -73,7 +78,7 @@ namespace FeelSandbox
         {
             get
             {
-                if (!Locked || Keyboard.current == null) return false;
+                if (!GameplayReady || Keyboard.current == null) return false;
                 return Keyboard.current.spaceKey.wasPressedThisFrame;
             }
         }
@@ -82,7 +87,7 @@ namespace FeelSandbox
         {
             get
             {
-                if (!Locked || Keyboard.current == null) return false;
+                if (!GameplayReady || Keyboard.current == null) return false;
                 return Keyboard.current.spaceKey.isPressed;
             }
         }
@@ -91,7 +96,7 @@ namespace FeelSandbox
         {
             get
             {
-                if (!Locked || Keyboard.current == null) return false;
+                if (!GameplayReady || Keyboard.current == null) return false;
                 var kb = Keyboard.current;
                 return kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
             }
@@ -101,7 +106,7 @@ namespace FeelSandbox
         {
             get
             {
-                if (!Locked || Mouse.current == null || JustLocked) return false;
+                if (!GameplayReady || Mouse.current == null || JustLocked) return false;
                 return Mouse.current.leftButton.isPressed;
             }
         }
@@ -110,7 +115,7 @@ namespace FeelSandbox
         {
             get
             {
-                if (!Locked || Mouse.current == null || JustLocked) return false;
+                if (!GameplayReady || Mouse.current == null || JustLocked) return false;
                 return Mouse.current.leftButton.wasPressedThisFrame;
             }
         }
@@ -119,8 +124,27 @@ namespace FeelSandbox
         {
             get
             {
-                if (!Locked || Keyboard.current == null) return false;
+                if (!GameplayReady || Keyboard.current == null) return false;
                 return Keyboard.current.rKey.wasPressedThisFrame;
+            }
+        }
+
+        /// <summary>交互键（搜索箱子 / 撤离）是否按住</summary>
+        public static bool InteractHeld
+        {
+            get
+            {
+                if (!GameplayReady || Keyboard.current == null) return false;
+                return Keyboard.current.fKey.isPressed;
+            }
+        }
+
+        public static bool InteractPressed
+        {
+            get
+            {
+                if (!GameplayReady || Keyboard.current == null) return false;
+                return Keyboard.current.fKey.wasPressedThisFrame;
             }
         }
     }

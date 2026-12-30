@@ -5,15 +5,20 @@ using UnityEngine.Rendering.Universal;
 namespace FeelSandbox
 {
     /// <summary>
-    /// 用代码搭出整个可玩靶场：氛围灯光、风格化几何场地、玩家与相机、程序化枪械、彩色靶子、HUD。
+    /// 用代码搭出整个"缩微摸金"小图：氛围灯光、风格化几何场地、玩家与相机、程序化枪械、
+    /// 巡逻守卫、补给箱、掉落物容器、撤离点、HUD 与局内规则中枢 RaidDirector。
     /// 不依赖任何场景/Prefab 资源，运行时由 PlaygroundBootstrap 调用。
     /// </summary>
     public static class PlaygroundBuilder
     {
+        public static readonly Vector3 PlayerSpawn = new Vector3(0f, 0.08f, -8f);
+        public static readonly Vector3 ExtractionPos = new Vector3(-19f, 0f, 18f);
+
         public static void Build()
         {
             var root = new GameObject("~FeelSandbox");
             var stats = root.AddComponent<SandboxStats>();
+            FpsInput.InputBlocked = false;
 
             SetupAtmosphere();
 
@@ -21,8 +26,25 @@ namespace FeelSandbox
             arena.SetParent(root.transform, false);
             BuildArena(arena);
 
-            BuildPlayer(root.transform, out var rig, out var controller, out var weapon, out var cam);
-            BuildTargets(root.transform);
+            BuildPlayer(root.transform, out var rig, out var controller, out var weapon, out var cam, out var health, out var inventory);
+
+            var pickupsRoot = new GameObject("Pickups").transform;
+            pickupsRoot.SetParent(root.transform, false);
+
+            var director = root.AddComponent<RaidDirector>();
+            director.player = controller.transform;
+            director.controller = controller;
+            director.rig = rig;
+            director.weapon = weapon;
+            director.health = health;
+            director.inventory = inventory;
+            director.spawnPos = PlayerSpawn;
+            director.spawnYaw = 0f;
+            director.pickupsRoot = pickupsRoot;
+            director.extraction = BuildExtraction(root.transform);
+            director.crates = BuildCrates(root.transform);
+
+            var guards = BuildGuards(root.transform, pickupsRoot);
 
             var hudGo = new GameObject("HUD");
             hudGo.transform.SetParent(root.transform, false);
@@ -31,6 +53,12 @@ namespace FeelSandbox
             hud.stats = stats;
             hud.cam = cam;
             hud.rig = rig;
+            hud.director = director;
+            hud.health = health;
+            hud.inventory = inventory;
+
+            director.guards = guards;
+            director.hud = hud;
 
             root.AddComponent<CursorGate>();
             SandboxSfx.Init(cam.gameObject);
@@ -51,7 +79,7 @@ namespace FeelSandbox
             RenderSettings.fogDensity = 0.0085f;
             RenderSettings.fogColor = new Color(0.09f, 0.12f, 0.17f);
 
-            Light light = Object.FindFirstObjectByType<Light>();
+            Light light = Object.FindAnyObjectByType<Light>();
             if (light == null)
             {
                 var go = new GameObject("Key Light");
@@ -90,20 +118,20 @@ namespace FeelSandbox
             Decor(parent, "Band_W", new Vector3(-23.96f, 3.55f, 0f), new Vector3(0.03f, 0.08f, 48f), cyan);
             Decor(parent, "Band_E", new Vector3(23.96f, 3.55f, 0f), new Vector3(0.03f, 0.08f, 48f), cyan);
 
-            // ---- 跑道与出生区标识 ----
-            Decor(parent, "LanePad", new Vector3(0f, 0.012f, 6.3f), new Vector3(7.2f, 0.024f, 23.4f), floorAlt);
-            Decor(parent, "LaneEdge_L", new Vector3(-3.72f, 0.02f, 6.3f), new Vector3(0.09f, 0.02f, 23.4f), cyan);
-            Decor(parent, "LaneEdge_R", new Vector3(3.72f, 0.02f, 6.3f), new Vector3(0.09f, 0.02f, 23.4f), cyan);
-            // 距离刻度线（从出生点算约 10m / 17m / 24m）
-            Decor(parent, "Mark_10m", new Vector3(0f, 0.032f, 2f), new Vector3(7.44f, 0.02f, 0.06f), cyan);
-            Decor(parent, "Mark_17m", new Vector3(0f, 0.032f, 9f), new Vector3(7.44f, 0.02f, 0.06f), cyan);
-            Decor(parent, "Mark_24m", new Vector3(0f, 0.032f, 16f), new Vector3(7.44f, 0.02f, 0.06f), cyan);
-
+            // ---- 出生区标识（橙框）----
             Decor(parent, "SpawnPad", new Vector3(0f, 0.013f, -8f), new Vector3(4.6f, 0.026f, 4.6f), floorAlt);
             Decor(parent, "SpawnLine_N", new Vector3(0f, 0.03f, -5.74f), new Vector3(4.6f, 0.02f, 0.08f), orange);
             Decor(parent, "SpawnLine_S", new Vector3(0f, 0.03f, -10.26f), new Vector3(4.6f, 0.02f, 0.08f), orange);
             Decor(parent, "SpawnLine_W", new Vector3(-2.26f, 0.03f, -8f), new Vector3(0.08f, 0.02f, 4.6f), orange);
             Decor(parent, "SpawnLine_E", new Vector3(2.26f, 0.03f, -8f), new Vector3(0.08f, 0.02f, 4.6f), orange);
+
+            // ---- 中轴跑道与地面刻度（从出生点向北，青色引导线指向地图深处）----
+            Decor(parent, "LanePad", new Vector3(0f, 0.012f, 6.3f), new Vector3(7.2f, 0.024f, 23.4f), floorAlt);
+            Decor(parent, "LaneEdge_L", new Vector3(-3.72f, 0.02f, 6.3f), new Vector3(0.09f, 0.02f, 23.4f), cyan);
+            Decor(parent, "LaneEdge_R", new Vector3(3.72f, 0.02f, 6.3f), new Vector3(0.09f, 0.02f, 23.4f), cyan);
+            Decor(parent, "Mark_10m", new Vector3(0f, 0.032f, 2f), new Vector3(7.44f, 0.02f, 0.06f), cyan);
+            Decor(parent, "Mark_17m", new Vector3(0f, 0.032f, 9f), new Vector3(7.44f, 0.02f, 0.06f), cyan);
+            Decor(parent, "Mark_24m", new Vector3(0f, 0.032f, 16f), new Vector3(7.44f, 0.02f, 0.06f), cyan);
 
             // ---- 立柱（带发光环）----
             var pillarPos = new[]
@@ -200,15 +228,15 @@ namespace FeelSandbox
         }
 
         // ============================================================
-        // 玩家 + 相机 + 武器
+        // 玩家 + 相机 + 武器 + 血量 / 背包
         // ============================================================
-        static void BuildPlayer(Transform parent, out PlayerCameraRig rig, out FirstPersonController controller, out WeaponController weapon, out Camera cam)
+        static void BuildPlayer(Transform parent, out PlayerCameraRig rig, out FirstPersonController controller, out WeaponController weapon, out Camera cam, out PlayerHealth health, out RaidInventory inventory)
         {
             // ---- 玩家本体 ----
             var playerGo = new GameObject("Player");
             playerGo.transform.SetParent(parent, false);
-            playerGo.transform.position = new Vector3(0f, 0.08f, -8f);
-            playerGo.layer = 2; // Ignore Raycast：命中射线不检测玩家自身
+            playerGo.transform.position = PlayerSpawn;
+            playerGo.layer = 2; // Ignore Raycast：玩家子弹射线不检测玩家自身，能量弹掩码单独包含此层
 
             var cc = playerGo.AddComponent<CharacterController>();
             cc.height = 1.8f;
@@ -220,6 +248,7 @@ namespace FeelSandbox
             cc.minMoveDistance = 0f;
 
             controller = playerGo.AddComponent<FirstPersonController>();
+            inventory = playerGo.AddComponent<RaidInventory>();
 
             // ---- 头部枢轴（pitch）----
             var head = new GameObject("Head").transform;
@@ -228,7 +257,7 @@ namespace FeelSandbox
 
             // ---- 相机：复用场景里的 Main Camera（保留 URP 相机数据与后处理）----
             cam = Camera.main;
-            if (cam == null) cam = Object.FindFirstObjectByType<Camera>();
+            if (cam == null) cam = Object.FindAnyObjectByType<Camera>();
             GameObject camGo;
             if (cam == null)
             {
@@ -243,9 +272,9 @@ namespace FeelSandbox
                 camGo.layer = 2;
             }
             // 关掉场景里其它相机和多余 AudioListener
-            foreach (var c in Object.FindObjectsByType<Camera>(FindObjectsSortMode.None))
+            foreach (var c in Object.FindObjectsByType<Camera>(FindObjectsInactive.Exclude))
                 if (c != cam) c.enabled = false;
-            foreach (var l in Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
+            foreach (var l in Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude))
                 if (l.gameObject != camGo) l.enabled = false;
 
             camGo.transform.SetParent(head, false);
@@ -266,6 +295,10 @@ namespace FeelSandbox
             rig.head = head;
             rig.controller = controller;
             controller.Rig = rig;
+
+            // ---- 血量 ----
+            health = playerGo.AddComponent<PlayerHealth>();
+            health.Rig = rig;
 
             // ---- 武器（视图模型）----
             var weaponRoot = new GameObject("Weapon");
@@ -355,29 +388,71 @@ namespace FeelSandbox
         }
 
         // ============================================================
-        // 靶子布置
+        // 摸金元素：撤离点 / 补给箱 / 巡逻守卫
         // ============================================================
-        static void BuildTargets(Transform parent)
+        static ExtractionZone BuildExtraction(Transform parent)
         {
-            var tRoot = new GameObject("Targets").transform;
-            tRoot.SetParent(parent, false);
+            var go = new GameObject("ExtractionZone");
+            go.transform.SetParent(parent, false);
+            go.transform.position = ExtractionPos;
+            var zone = go.AddComponent<ExtractionZone>();
+            zone.radius = 2.6f;
+            zone.BuildVisual();
+            return zone;
+        }
 
-            // (位置, 横向巡逻振幅, 频率Hz, 配色序号)
-            var defs = new (Vector3 pos, float amp, float freq, int color)[]
+        static LootCrate[] BuildCrates(Transform parent)
+        {
+            var cRoot = new GameObject("LootCrates").transform;
+            cRoot.SetParent(parent, false);
+
+            // (位置, 配色变体 0=橙 1=青)
+            var defs = new (Vector3 pos, int variant)[]
             {
-                (new Vector3(-3.2f, 0f, 1.8f), 0f, 0f, 0),       // 近距 10m
-                (new Vector3(3.4f, 0f, 6.0f), 0f, 0f, 1),        // 中距 14m
-                (new Vector3(0f, 0f, 13.5f), 0f, 0f, 2),         // 远距 21m
-                (new Vector3(-6.2f, 0f, 8.8f), 2.2f, 0.45f, 3),  // 横向巡逻
-                (new Vector3(6.8f, 0f, 15.6f), 3.0f, 0.32f, 4),  // 远距快速巡逻
-                (new Vector3(9.5f, 1.42f, 9.6f), 0f, 0f, 5),     // 高台上
+                (new Vector3(2.6f, 0f, 2.2f), 0),       // 中路近点
+                (new Vector3(-10.6f, 0f, -1.6f), 1),    // 左侧
+                (new Vector3(13.8f, 0f, 6.8f), 0),      // 高台旁
+                (new Vector3(-2.6f, 0f, 15.8f), 1),     // 远点中路
+                (new Vector3(8.2f, 0f, 18.6f), 0),      // 远点右侧
+                (new Vector3(11.4f, 1.425f, 7.0f), 1),  // 高台上
+                (new Vector3(-16.5f, 0f, 14.0f), 0),    // 撤离点附近
             };
 
+            var crates = new LootCrate[defs.Length];
+            for (int i = 0; i < defs.Length; i++)
+            {
+                var go = new GameObject("LootCrate_" + i);
+                go.transform.SetParent(cRoot, false);
+                go.transform.position = defs[i].pos;
+                var crate = go.AddComponent<LootCrate>();
+                crate.Setup(new[] { LootTable.RollCrate(), LootTable.RollCrate() }, defs[i].variant);
+                crates[i] = crate;
+            }
+            return crates;
+        }
+
+        static EnemyGuard[] BuildGuards(Transform parent, Transform projectileRoot)
+        {
+            var gRoot = new GameObject("Guards").transform;
+            gRoot.SetParent(parent, false);
+
+            // (位置, 巡逻振幅, 巡逻频率Hz, 配色序号)
+            var defs = new (Vector3 pos, float amp, float freq, int color)[]
+            {
+                (new Vector3(-3.2f, 0f, 1.8f), 3.0f, 0.16f, 0),    // 中路近点
+                (new Vector3(3.4f, 0f, 6.0f), 2.6f, 0.20f, 1),     // 中路中距
+                (new Vector3(0f, 0f, 13.5f), 3.4f, 0.14f, 2),      // 远点
+                (new Vector3(-6.2f, 0f, 8.8f), 2.2f, 0.45f, 3),    // 左侧快速巡逻
+                (new Vector3(6.8f, 0f, 15.6f), 3.0f, 0.32f, 4),    // 远点右侧巡逻
+                (new Vector3(9.5f, 1.42f, 9.6f), 0f, 0f, 5),       // 高台哨位（不移动）
+            };
+
+            var guards = new EnemyGuard[defs.Length];
             for (int i = 0; i < defs.Length; i++)
             {
                 var d = defs[i];
-                var go = new GameObject("Dummy_" + i);
-                go.transform.SetParent(tRoot, false);
+                var go = new GameObject("Guard_" + i);
+                go.transform.SetParent(gRoot, false);
                 go.transform.position = d.pos;
 
                 var col = go.AddComponent<CapsuleCollider>();
@@ -385,9 +460,11 @@ namespace FeelSandbox
                 col.height = 2.1f;
                 col.radius = 0.44f;
 
-                var dummy = go.AddComponent<TargetDummy>();
-                dummy.Setup(d.pos, d.amp, d.freq, i * 1.3f, MathX.Hex(MaterialLibrary.AccentHex[d.color]), i);
+                var guard = go.AddComponent<EnemyGuard>();
+                guard.Setup(d.pos, d.amp, d.freq, i * 1.3f, MathX.Hex(MaterialLibrary.AccentHex[d.color]), projectileRoot, i);
+                guards[i] = guard;
             }
+            return guards;
         }
     }
 }

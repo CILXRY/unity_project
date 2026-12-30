@@ -1,7 +1,18 @@
-# FeelSandbox — FPS 核心手感靶场
+# FeelSandbox — 缩微摸金（垂直切片）
 
-白盒阶段的第一版可玩框架：**不用改场景、不用拖引用**，在 `Assets/Scenes/SampleScene.unity` 里直接按 **Play**，靶场、玩家、枪、靶子、HUD 全部由代码自动生成。
-风格：冷色深蓝灰几何场地 + 青/橙自发光点缀 + 高饱和彩色靶子（依赖 URP 后处理 Bloom）。
+基于已调好的 FPS 核心手感，长出来的第一个完整可玩循环：**小图搜索 → 背包决策 → 活着撤离**。
+**不用改场景、不用拖引用**：在 `Assets/Scenes/SampleScene.unity` 里直接按 **Play**，整张图、玩家、枪、守卫、补给箱、撤离点、HUD 全部由代码在运行时生成（退出 Play 即销毁，不污染场景文件）。
+
+## 一局的规则（4 分钟）
+
+1. **搜**：地图上有 7 个补给箱，靠近后按住 `F` 搜索，获得物资（普通 / 稀有 / 史诗 / 传说 四档，价值递增）
+2. **算**：背包只有 **8 格**，装满了再搜就会提示"背包已满"——你得决定见好就收还是继续冒险
+3. **撤**：带着物资走到地图**左下角（-19, 18）**的青色发光撤离点，站住 **2.5 秒**（不能离开圈）即撤离成功，价值入账并刷新"历史最高带出"
+4. **输**：被守卫打死（血量归零）或 4 分钟超时，**背着的东西全部丢失**
+
+地图上有 **6 个守卫**：横向巡逻，进入视野（26m 内且无遮挡）后警觉，保持距离走位并发射**可见的能量弹**（16m/s，能靠走位/跳跃躲开）。守卫 3 枪击杀，死后掉落一件可自动拾取的物资。被打会瞬间警觉；死亡不重生。
+
+结算画面按 `SPACE`（或 `R`）原地重新部署：箱子重新随机、守卫复位、计时重置、背包清空。没有经济、仓库、装备持久化——这一版只验证"贪婪 vs 风险"这个循环好不好玩。
 
 ## 操作
 
@@ -9,64 +20,71 @@
 |---|---|
 | `W A S D` | 移动 |
 | 鼠标 | 视角 |
-| `Shift`（配合前进） | 冲刺（FOV 拉宽、枪身收拢） |
-| `Space` | 跳跃（支持土狼时间、落地前输入缓冲、松键截断跳高） |
-| 鼠标左键（按住） | 全自动射击（620 RPM，30 发弹匣，hitscan） |
+| `Shift`（配合前进） | 冲刺 |
+| `Space` | 跳跃（土狼时间 / 落地缓冲 / 松键截断） |
+| 鼠标左键（按住） | 全自动射击（620 RPM，30 发） |
 | `R` | 装填 |
-| `Esc` | 释放鼠标；点击画面重新锁定 |
+| `F`（按住） | 搜索补给箱 / 在撤离点内无需按键，站住即可 |
+| `Esc` | 释放鼠标（注意：**计时不会暂停**）；点击画面重新锁定 |
 
-靶子 100 血（3 枪击杀），死后爆散并在 2.6 秒后重生；含 3 个固定靶、2 个横向巡逻靶、1 个高台靶（可走右侧斜坡上去）。
-左下角实时显示击杀 / 命中率 / 射击数。
+## 场地速览
+
+- 出生点 `(0, -8)`，面朝 +Z；中轴跑道三条到 10 / 17 / 24m 的刻度线
+- **撤离点**：左下角 `(-19, 18)` 青色光环地台 + 高空光柱，全图可见
+- **补给箱**：中轴近点、左侧、高台旁、远点两处、高台上、撤离点附近各一个（橙/青盖交替）
+- **高台**：右侧 `(9.5, 8.5)`，走斜坡上去，台上有一个不移动的哨位守卫和一个补给箱
+- 掩体箱、立柱、矮墙可挡子弹也可挡视线
 
 ## 代码结构（`Assets/_Game/Scripts/`）
 
 ```
-Core/
-  FpsInput.cs            新 Input System 轮询封装（静态读取，无执行顺序依赖）
-  CursorGate.cs          光标锁定闸门（Esc 释放 / 点击锁定）
-  MathX.cs               指数平滑、阻尼弹簧、颜色工具
-  MaterialLibrary.cs     运行时 URP Lit 材质库（配色集中在这里改）
-  SandboxStats.cs        本局数据（射击/命中/击杀/命中时间戳）
-  SandboxSfx.cs          程序化音效（代码合成枪声/命中/击杀/落地/装填）
-  SandboxFx.cs           特效工厂（弹道拖尾、命中火花、击杀爆散）
-  FxLine.cs / FxSpark.cs 一次性特效段
-Player/
-  FirstPersonController.cs   CharacterController 移动手感
-  PlayerCameraRig.cs         视角 + 后坐力回弹 + FOV + 步伐晃动 + 侧移倾斜 + 落地下沉
-Weapons/
-  WeaponController.cs   射击逻辑：射速/散布扩散/后坐力/装填/命中判定/反馈触发
-  WeaponView.cs         枪械视图：拖拽滞后、步伐摇摆、后坐弹簧、冲刺收枪、装填下压
-Targets/
-  TargetDummy.cs        靶子：血量、闪白压缩、死亡重生、巡逻
-UI/
-  HudController.cs      OnGUI HUD：动态准星、命中标记、弹药、统计、提示
-Bootstrap/
-  PlaygroundBuilder.cs  程序化搭建场地/玩家/枪模/靶子
-  PlaygroundBootstrap.cs  AfterSceneLoad 入口
+Core/     输入封装 FpsInput、光标闸门 CursorGate、数学工具 MathX、
+          材质库 MaterialLibrary、局内统计 SandboxStats、程序化音效 SandboxSfx、
+          特效工厂 SandboxFx（弹道拖尾/命中火花/击杀爆散）
+Player/   FirstPersonController（移动手感）、PlayerCameraRig（视角/后坐/FOV/晃动/落地下沉/受击震动）
+Weapons/  WeaponController（射击/散布/后坐/装填/命中判定）、WeaponView（枪模视图手感）
+Raid/     RaidDirector      一局规则中枢：计时、搜索/撤离判定、结算、重新部署
+          EnemyGuard        巡逻守卫：视线 -> 警觉 -> 走位 -> 开火；受击/击杀/掉落
+          EnemyProjectile   可见能量弹（可躲避）
+          LootCrate         补给箱（外观 + 内容物 + 开盖动画）
+          LootPickup        地面掉落物（靠近自动拾取）
+          RaidInventory     8 格背包
+          PlayerHealth      玩家血量与受击反馈
+          LootTable         四档物资的名称/价值/配色
+          ExtractionZone    撤离点判定与视觉
+UI/       HudController   动态准星、命中标记、倒计时、携带价值/格位、血量/红屏、交互进度、拾取提示、结算面板
+Bootstrap/PlaygroundBuilder（程序化搭场地/玩家/枪模/守卫/箱子/撤离点）
+          PlaygroundBootstrap（AfterSceneLoad 入口）
 ```
 
 ## 调参入口
 
-Play 后选中对象即可在 Inspector 里实时改（运行时构建的组件同样显示字段）：
+Play 后在 Hierarchy 里选中对象，Inspector 字段实时生效：
 
 | 想调什么 | 去哪改 |
 |---|---|
-| 移动速度 / 加速 / 跳跃高度 / 土狼时间 | `Player` 的 `FirstPersonController` |
-| 鼠标灵敏度 / FOV / 晃动 / 落地下沉 / 后坐回弹 | `Main Camera` 的 `PlayerCameraRig` |
-| 射速 / 伤害 / 散布 / 扩散 / 后坐力 / 弹匣 | `Player/Head/Main Camera/Weapon` 的 `WeaponController` |
-| 枪的位置 / 摇摆 / 后坐弹簧强度 | 同上节点的 `WeaponView` |
-| 靶子血量 / 重生时间 | `Targets/Dummy_*` 的 `TargetDummy` |
-| 配色 | `Core/MaterialLibrary.cs` 的 `AccentHex` 与十六进制色值 |
-| 场地布局 | `Bootstrap/PlaygroundBuilder.cs` 的 `BuildArena` / `BuildTargets` |
+| 一局时长 / 撤离所需停留时间 | `~FeelSandbox` → `RaidDirector`：`raidDuration`、`extractTime` |
+| 背包格数 | `Player` → `RaidInventory`：`capacity` |
+| 玩家血量 | `Player` → `PlayerHealth`：`maxHealth` |
+| 守卫血量 / 视野 / 开火间隔 / 弹速 / 伤害 / 走位距离 | `Guards/Guard_*` → `EnemyGuard` |
+| 守卫位置、巡逻路线 | `PlaygroundBuilder.BuildGuards` 里的 `defs` 表 |
+| 物资掉率 / 价值区间 / 名称 | `Raid/LootTable.cs` |
+| 箱子位置、数量 | `PlaygroundBuilder.BuildCrates` 里的 `defs` 表 |
+| 箱子按住搜索时间 | `LootCrate`（或 `LootCrates/LootCrate_*`）的 `searchTime`、`interactRange` |
+| 撤离点位置 / 半径 | `PlaygroundBuilder.ExtractionPos`、`ExtractionZone.radius` |
+| 移动 / 射击 / 镜头手感 | 同上一版：`FirstPersonController`、`WeaponController`、`PlayerCameraRig`、`WeaponView` |
+| 配色 | `Core/MaterialLibrary.cs` |
 
-## 设计说明
+## 设计要点
 
-- **场景零依赖**：`PlaygroundBootstrap` 在场景加载后检测没有 `SandboxStats` 就自动搭建；若场景里已有手动摆放的靶场则跳过。因为全部对象是运行时生成的，退出 Play 即销毁，不会污染场景文件。
-- **复用场景已有资源**：直接接管 `SampleScene` 的 `Main Camera`（保留 URP 相机数据、场景自带的 Global Volume/Bloom/Tonemapping）与 `Directional Light`。
-- **命中判定**：从相机中心按「基础散布 + 连射扩散 + 移动/腾空加成」形成锥形随机方向做 `Physics.Raycast`，玩家自身在 Layer 2 (Ignore Raycast) 上被排除。
-- **受击反馈不用材质副本**：靶子闪白用 `MaterialPropertyBlock` 覆盖 `_EmissionColor`。
+- **命中层级**：玩家在 Layer 2 (Ignore Raycast)，守卫在 Layer 6 (Guard)，世界在 Layer 0。
+  玩家子弹射线掩码 `~(1<<2)` 打得到世界和守卫；守卫视线与能量弹只检测 Layer 0(+玩家 Layer 2)，所以守卫不会互相挡视线，能量弹也不会误伤自己人。
+- **受击闪白/开火发光**：材质常驻 `_EMISSION` 关键字，运行时用 `MaterialPropertyBlock` 覆盖 `_EmissionColor`，不产生材质副本。
+- **结算与重新部署**：不重建场景，`RaidDirector.Restart()` 原地复位所有单位与状态；历史最高带出存在 `PlayerPrefs["Raid.BestValue"]`。
+- **Esc 释放鼠标时游戏不暂停**：计时和守卫照常运行，别挂着不管。
 
-## 下一步建议
+## 下一步
 
-1. 玩一轮后把不满意的数值记下来，直接调上面表格里的字段（改完想保留就回写代码默认值）。
-2. 手感确认后，再做：敌人反击与玩家血量、命中弱点倍率、脚步声与换弹动画细化、设置菜单（灵敏度/音量）、从靶场演进为波次生存关卡。
+1. 先玩几局，感受"8 格够不够、4 分钟紧不紧、守卫压不压迫"，再按上表调数值
+2. 可行的扩展：可丢弃/替换背包物品、撤离点倒计时门（开局 N 秒后才开）、更多守卫类型（近战冲锋 / 狙击）、多张随机撤离点、小地图
+3. 更远的：局外仓库与装备带入（把"带出价值"变成真正的经济循环）

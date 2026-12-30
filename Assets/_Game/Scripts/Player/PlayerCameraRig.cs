@@ -50,6 +50,7 @@ namespace FeelSandbox
         float _roll, _landY, _landYVel;
         float _fovKick;
         float _idleT;
+        float _shake;
 
         void Awake()
         {
@@ -73,6 +74,31 @@ namespace FeelSandbox
         public void AddLanding(float strength)
         {
             _landYVel -= Mathf.Clamp01(strength) * landDipImpulse;
+        }
+
+        /// <summary>受击等瞬间的镜头震动强度（0..1，会快速衰减）</summary>
+        public void AddShake(float amount)
+        {
+            if (amount > _shake) _shake = Mathf.Clamp01(amount);
+        }
+
+        /// <summary>重新部署：清空俯仰、后坐、震动、晃动等到干净状态</summary>
+        public void ResetView()
+        {
+            _pitch = 0f;
+            _recoilPitch = 0f;
+            _recoilYaw = 0f;
+            _bobPhase = 0f;
+            _bobWeight = 0f;
+            _roll = 0f;
+            _landY = 0f;
+            _landYVel = 0f;
+            _fovKick = 0f;
+            _shake = 0f;
+            if (head != null) head.localRotation = Quaternion.identity;
+            transform.localPosition = Vector3.zero;
+            transform.localRotation = Quaternion.identity;
+            if (Cam != null) Cam.fieldOfView = baseFov;
         }
 
         void LateUpdate()
@@ -118,11 +144,21 @@ namespace FeelSandbox
             if (Cam != null)
                 Cam.fieldOfView = MathX.ExpSmooth(Cam.fieldOfView, fovTarget, fovSmoothSpeed, dt);
 
-            // 7) 应用到相机局部姿态
+            // 7) 震动（受击）
+            _shake *= Mathf.Exp(-9f * dt);
+            float shakeRotX = 0f, shakeRotY = 0f;
+            if (_shake > 0.002f)
+            {
+                float t = Time.time * 34f;
+                shakeRotX = (Mathf.PerlinNoise(t, 1.37f) - 0.5f) * 4.2f * _shake;
+                shakeRotY = (Mathf.PerlinNoise(7.91f, t) - 0.5f) * 4.2f * _shake;
+            }
+
+            // 8) 应用到相机局部姿态
             _idleT += dt;
             float idleY = Mathf.Sin(_idleT * 1.6f) * 0.0035f * (1f - _bobWeight); // 待机呼吸
-            transform.localPosition = new Vector3(bobX, bobY + _landY + idleY, 0f);
-            transform.localRotation = Quaternion.Euler(-_recoilPitch + bobY * 40f, _recoilYaw, _roll);
+            transform.localPosition = new Vector3(bobX, bobY + _landY + idleY + shakeRotX * 0.01f, 0f);
+            transform.localRotation = Quaternion.Euler(-_recoilPitch + bobY * 40f + shakeRotX, _recoilYaw + shakeRotY, _roll);
         }
     }
 }

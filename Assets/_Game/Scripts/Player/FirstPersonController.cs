@@ -51,6 +51,17 @@ namespace FeelSandbox
             _cc = GetComponent<CharacterController>();
         }
 
+        /// <summary>重新部署时清空运动状态（位置与朝向由 RaidDirector 设置）</summary>
+        public void ResetMotion()
+        {
+            _planar = Vector3.zero;
+            _verticalVel = 0f;
+            _jumpCut = false;
+            _jumpBufferedUntil = -1f;
+            _lastGroundedTime = -99f;
+            IsSprinting = false;
+        }
+
         void Update()
         {
             float dt = Time.deltaTime;

@@ -76,6 +76,19 @@ namespace FeelSandbox
             Ammo = magSize;
         }
 
+        /// <summary>重新部署：弹匣补满、取消装填、清空连射扩散与枪口火光</summary>
+        public void ResetWeapon()
+        {
+            Ammo = magSize;
+            IsReloading = false;
+            _bloom = 0f;
+            _nextFireTime = 0f;
+            _lastShotTime = -99f;
+            _flashUntil = -1f;
+            if (view != null) view.SetReloading(false);
+            if (muzzleFlash != null) muzzleFlash.SetActive(false);
+        }
+
         void Update()
         {
             float dt = Time.deltaTime;
@@ -143,13 +156,13 @@ namespace FeelSandbox
             if (Physics.Raycast(origin, dir, out hit, range, ~(1 << 2), QueryTriggerInteraction.Ignore))
             {
                 endPoint = hit.point;
-                var dummy = hit.collider.GetComponentInParent<TargetDummy>();
-                if (dummy != null && dummy.Alive)
+                var guard = hit.collider.GetComponentInParent<EnemyGuard>();
+                if (guard != null && guard.Alive)
                 {
-                    bool kill = dummy.TakeHit(damage, hit.point, hit.normal, dir);
+                    bool kill = guard.TakeHit(damage, hit.point, hit.normal, dir);
                     var stats = SandboxStats.Instance;
                     if (stats != null) stats.RegisterHit(kill);
-                    SandboxFx.Impact(hit.point, hit.normal, dummy.AccentColor, kill ? 8 : 5);
+                    SandboxFx.Impact(hit.point, hit.normal, guard.AccentColor, kill ? 8 : 5);
                     if (kill) SandboxSfx.PlayKill();
                     else SandboxSfx.PlayHit();
                 }
